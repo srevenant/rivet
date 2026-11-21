@@ -48,6 +48,17 @@ defmodule Rivet.Migration.Config do
 
           priv_root = Map.get(optsd, :"#{app}_override", base_dir)
 
+          # priv_root =
+          #   case Map.fetch(optsd, :"#{app}_override") do
+          #     {:ok, path} ->
+          #       path
+          #
+          #     :error ->
+          #       if File.dir?(Path.join(base_dir, "priv")),
+          #         do: base_dir,
+          #         else: Application.app_dir(app)
+          #   end
+
           with {:ok, priv_dir} <-
                  getdir(:priv_dir, prefs, rivet_conf, "priv", priv_root, verify: false),
                {:ok, mig_dir} <- valid_dir([priv_dir, "rivet/migrations"], "migrations", false) do
@@ -84,10 +95,8 @@ defmodule Rivet.Migration.Config do
   end
 
   # wrap Application.get_dir so we can override it for testing
-  def get_app_dir(optsd, app) do
-    key = String.to_atom("#{app}_override")
-    Map.get(optsd, key, Application.app_dir(app))
-  end
+  def get_app_dir(optsd, app),
+    do: Map.get_lazy(optsd, :"#{app}_override", fn -> Application.app_dir(app) end)
 
   # # # # # # #
   def valid_file(list, key, verify? \\ true)

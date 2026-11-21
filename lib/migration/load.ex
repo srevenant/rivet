@@ -29,8 +29,28 @@ defmodule Rivet.Migration.Load do
 
   @doc """
   External interface to get migrations ready for use by Ecto
+
+  This has some gymnastics so we can work with released and mix apps
   """
+  # def prepare_project_migrations(opts, app) do
+  #   with {:ok, config} <- config_build(opts, app),
+  #        {:ok, %{idx: idx}} <- load_migrations_from_config(config),
+  #        do: {:ok, Map.keys(idx) |> Enum.sort() |> Enum.map(&idx[&1])}
+  # end
   def prepare_project_migrations(opts, app) do
+    Application.ensure_loaded(app)
+    rivet_conf = Application.get_env(app, :rivet, [])
+    path_keys = [:base_dir, :priv_dir, :"#{app}_override"]
+
+    opts =
+      if Enum.any?(path_keys, fn key ->
+           Keyword.has_key?(opts, key) or Keyword.has_key?(rivet_conf, key)
+         end) do
+        opts
+      else
+        Keyword.put(opts, :priv_dir, Application.app_dir(app, "priv"))
+      end
+
     with {:ok, config} <- config_build(opts, app),
          {:ok, %{idx: idx}} <- load_migrations_from_config(config),
          do: {:ok, Map.keys(idx) |> Enum.sort() |> Enum.map(&idx[&1])}
