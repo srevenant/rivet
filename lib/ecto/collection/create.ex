@@ -5,11 +5,11 @@ defmodule Rivet.Ecto.Collection.Create do
     quote location: :keep, bind_quoted: [opts: opts] do
       ##########################################################################
       @spec create(map) :: model_p_result | ecto_p_result
-      def create(attrs \\ %{}) do
+      def create(attrs \\ %{}, opts \\ []) do
         with {:ok, attrs} <- @model.change_prep(nil, attrs) do
           attrs
           |> @model.build()
-          |> @repo.insert()
+          |> @repo.insert(opts)
           |> @model.create_post(attrs)
           |> @model.change_post(attrs)
         end
