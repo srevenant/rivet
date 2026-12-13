@@ -57,7 +57,7 @@ defmodule Rivet.Ecto.Collection.Update do
       def update_many(what, set) do
         {:ok, update_many!(what, set)}
       rescue
-         err -> {:error, err}
+        err -> {:error, err}
       end
 
       @spec update_fill(@model.t, attrs :: map) :: model_p_result | ecto_p_result

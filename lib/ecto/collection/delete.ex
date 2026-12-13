@@ -9,16 +9,22 @@ defmodule Rivet.Ecto.Collection.Delete do
 
       defoverridable delete: 1
 
-      def delete_all(clauses, opts \\ [])
+      def delete_many!(clauses, opts \\ [])
 
-      def delete_all(clauses, opts) when is_list(clauses),
-        do:
-          from(t in @model, where: ^clauses)
-          |> Rivet.Ecto.Collection.enrich_query_args(opts)
-          |> @repo.delete_all()
+      def delete_many!(clauses, opts) when is_list(clauses) do
+        from(t in @model, where: ^clauses)
+        |> Rivet.Ecto.Collection.enrich_query_args(opts)
+        |> @repo.delete_all()
+      end
 
-      def delete_all(query, opts),
+      def delete_many!(query, opts),
         do: Rivet.Ecto.Collection.enrich_query_args(query, opts) |> @repo.delete_all()
+
+      def delete_many(what, opts \\ []) do
+        {:ok, delete_many!(what, opts)}
+      rescue
+        error -> {:error, error}
+      end
 
       ##########################################################################
       def delete_all_ids(ids, opts \\ []) do
