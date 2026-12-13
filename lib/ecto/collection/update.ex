@@ -55,7 +55,7 @@ defmodule Rivet.Ecto.Collection.Update do
       def update_many!(query, set), do: @repo.update_all(query, set)
 
       def update_many(what, set) do
-        update_many!(what, set)
+        {:ok, update_many!(what, set)}
       rescue
          err -> {:error, err}
       end
