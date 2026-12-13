@@ -48,14 +48,14 @@ defmodule Rivet.Ecto.Collection.Update do
         do: update!(item, Map.new(attrs), ecto_opts)
 
       ##########################################################################
-      # all->many to address compatability issues since we added rescue
-      def update_many!(clauses, set) when is_list(clauses),
+      def update_all!(clauses, set) when is_list(clauses),
         do: from(@model, where: ^clauses) |> @repo.update_all(set)
 
-      def update_many!(query, set), do: @repo.update_all(query, set)
+      def update_all!(query, set), do: @repo.update_all(query, set)
 
+      # many instead of all to address compatability issues since we made it idiomatic
       def update_many(what, set) do
-        {:ok, update_many!(what, set)}
+        {:ok, update_all!(what, set)}
       rescue
         err -> {:error, err}
       end
