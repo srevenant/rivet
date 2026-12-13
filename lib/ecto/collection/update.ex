@@ -6,114 +6,59 @@ defmodule Rivet.Ecto.Collection.Update do
   defmacro __using__(opts) do
     quote location: :keep, bind_quoted: [opts: opts] do
       ##########################################################################
-      # can be false, or a list of fields
-      @rivet_atomic Keyword.get(opts, :atomic, false)
-      if @rivet_atomic == false do
-        @spec update(@model.t, map() | list()) :: model_p_result | ecto_p_result
-      else
-        @spec update(@model.t | map(), map() | [assert: map()]) ::
-                model_p_result | ecto_p_result
-      end
+      @spec update(@model.t, changes :: map() | keyword(), ecto_opts :: keyword()) ::
+              model_p_result() | ecto_p_result()
 
-      def update(%@model{} = item, attrs) when is_map(attrs) do
+      def update(item, attrs, ecto_opts \\ [])
+
+      def update(%@model{} = item, attrs, ecto_opts) when is_map(attrs) do
         with {:ok, attrs} <- change_prep(item, attrs) do
           item
           |> changeset(attrs)
-          |> @repo.update()
+          |> @repo.update(ecto_opts)
           |> change_post(attrs)
         end
       end
 
+      def update(%@model{} = item, attrs, ecto_opts) when is_list(attrs),
+        do: update(item, Map.new(attrs), ecto_opts)
+
       ##########################################################################
+      @spec update!(@model.t(), changes :: map() | keyword(), ecto_opts :: keyword()) ::
+              @model.t()
+      def update!(item, attrs, ecto_opts \\ [])
 
-      if @rivet_atomic != false do
-        def update(%{id: id} = changes, assert: assert) do
-          with {:ok, item} <- one(id), do: update(item, changes, assert)
+      def update!(item, attrs, ecto_opts) when is_map(attrs) do
+        case update(item, attrs, ecto_opts) do
+          {:ok, out} ->
+            out
+
+          {:error, %Ecto.Changeset{} = changeset} ->
+            raise Ecto.InvalidChangesetError, action: :update, changeset: changeset
+
+          {:error, error} when is_exception(error) or is_binary(error) ->
+            raise error
+
+          {:error, error} ->
+            raise RuntimeError, message: inspect(error)
         end
-
-        @spec update(@model.t, map(), assert: atomic_assert :: map()) ::
-                model_p_result | ecto_p_result
-
-        # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
-        def update(%__MODULE__{} = item, %{} = changes, assert: assert) do
-          case changeset(item, changes) do
-            # nothing to change...
-            %{valid?: true, changes: x} when map_size(x) == 0 ->
-              {:ok, item}
-
-            %{valid?: true, changes: changes} = chgset ->
-              case Map.take(changes, @rivet_atomic) do
-                changing when map_size(changing) == 0 ->
-                  # just use normal update
-                  @repo.update(chgset)
-
-                changing ->
-                  # variant of normal update
-                  with {:ok, changes} <- change_prep(item, changes) do
-                    id = item.id
-
-                    from(s in __MODULE__, select: s, where: s.id == ^id)
-                    |> atomic_add_asserts(assert, Map.keys(changing))
-                    |> atomic_run_update(id, changes, assert, Map.get(item, :updated_at))
-                    |> @model.change_post(changes)
-                  end
-              end
-
-            {:error, _} ->
-              {:error, {:conditions_failed, assert, item}}
-          end
-        end
-
-        # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
-        defp atomic_run_update({:error, _} = pass, _, _, _), do: pass
-
-        defp atomic_run_update(query, id, changes, assert, updated_at) do
-          # needs to be configurable
-          changes = atomic_add_updated_at(changes, updated_at) |> Map.to_list()
-
-          case @repo.update_all(query, set: changes) do
-            {1, [item]} ->
-              {:ok, item}
-
-            {x, _} when x > 1 ->
-              {:error, {:too_many, x}}
-
-            {0, []} ->
-              {:error, {:conditions_failed, assert, one!(id: id)}}
-          end
-        end
-
-        # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
-        defp atomic_add_asserts(query, assert, [key | rest]) do
-          case Map.get(assert, key) do
-            nil ->
-              {:error, "Assertion Missing key: #{key}"}
-
-            value ->
-              from(s in query, where: field(s, ^key) == ^value)
-              |> atomic_add_asserts(assert, rest)
-          end
-        end
-
-        defp atomic_add_asserts(query, _, []), do: query
-
-        # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
-        defp atomic_add_updated_at(changes, nil), do: changes
-
-        defp atomic_add_updated_at(changes, _),
-          do: Map.put(changes, :updated_at, DateTime.utc_now())
       end
 
-      ##########################################################################
-      def update!(item, attrs) do
-        with {:ok, out} <- update(item, attrs), do: out
-      end
+      def update!(%@model{} = item, attrs, ecto_opts) when is_list(attrs),
+        do: update!(item, Map.new(attrs), ecto_opts)
 
       ##########################################################################
-      def update_all(clauses, set) when is_list(clauses),
+      # all->many to address compatability issues since we added rescue
+      def update_many!(clauses, set) when is_list(clauses),
         do: from(@model, where: ^clauses) |> @repo.update_all(set)
 
-      def update_all(query, set), do: @repo.update_all(query, set)
+      def update_many!(query, set), do: @repo.update_all(query, set)
+
+      def update_many(what, set) do
+        update_many!(what, set)
+      rescue
+         err -> {:error, err}
+      end
 
       @spec update_fill(@model.t, attrs :: map) :: model_p_result | ecto_p_result
       def update_fill(%@model{} = item, attrs) do
